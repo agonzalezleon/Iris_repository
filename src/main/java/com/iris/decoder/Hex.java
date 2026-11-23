@@ -1,0 +1,2 @@
+package com.iris.decoder;
+public final class Hex{private Hex(){}public static byte[] bytes(String h){h=h.replaceAll("[^0-9A-Fa-f]","");if((h.length()&1)==1)throw new IllegalArgumentException("Hex impar");byte[]b=new byte[h.length()/2];for(int i=0;i<b.length;i++)b[i]=(byte)Integer.parseInt(h.substring(i*2,i*2+2),16);return b;}public static String h(byte[]b,int p,int n){StringBuilder s=new StringBuilder();for(int i=p;i<Math.min(b.length,p+n);i++)s.append(String.format("%02X",b[i]&255));return s.toString();}}
