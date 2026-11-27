@@ -28,9 +28,9 @@ public final class MainFrame extends JFrame {
     private final JProgressBar progress = new JProgressBar();
     private final JTextArea search = new JTextArea(4, 10), inspector = new JTextArea(), mark1Log = new JTextArea(), evH = new JTextArea(), evV = new JTextArea(), evBH = new JTextArea(), evBV = new JTextArea();
     private final JTextField evidenceSearch = new JTextField(20);
-    private final DefaultListModel<AppOperation> candidatesM = new DefaultListModel<>(), casesM = new DefaultListModel<>();
-    private final JList<AppOperation> candidates = new JList<>(candidatesM), cases = new JList<>(casesM);
-    private final Set<String> selectedIds = new LinkedHashSet<>();
+    private final DefaultListModel<AppOperation> candidatesM = new DefaultListModel<>();
+    private final JList<AppOperation> candidates = new JList<>(candidatesM);
+    private final JLabel missingWarning = new JLabel();
     private final JPanel history = new JPanel(), request = new JPanel(new GridLayout(1, 2, 8, 0)), response = new JPanel(new GridLayout(1, 2, 8, 0));
     private final JTabbedPane tabs = new JTabbedPane(), evTabs = new JTabbedPane();
     private final DefaultListModel<String> seqM = new DefaultListModel<>();
@@ -41,9 +41,6 @@ public final class MainFrame extends JFrame {
                 operationRenderer()
         );
 
-        cases.setCellRenderer(
-                operationRenderer()
-        );
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setMinimumSize(new Dimension(1050, 700));
         setSize(1450, 900);
@@ -141,24 +138,21 @@ public final class MainFrame extends JFrame {
         q.add(new JLabel("Buscar DE11 (uno por línea)"), BorderLayout.NORTH);
         q.add(new JScrollPane(search));
         q.add(button("Buscar", e -> search()), BorderLayout.SOUTH);
-        JPanel found = panel(new BorderLayout());
+        JPanel found = panel(new BorderLayout(0, 4));
         found.setBorder(new TitledBorder("Coincidencias"));
         candidates.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
         found.add(new JScrollPane(candidates));
-        found.add(button("Agregar elegidos", e -> addCases()), BorderLayout.SOUTH);
-        JSplitPane top = new JSplitPane(JSplitPane.VERTICAL_SPLIT, q, found);
-        top.setResizeWeight(.45);
-        top.setBorder(null);
-        JPanel chosen = panel(new BorderLayout());
-        chosen.setBorder(new TitledBorder("Casos seleccionados"));
-        chosen.add(new JScrollPane(cases));
-        chosen.add(button("Quitar caso", e -> removeCase()), BorderLayout.SOUTH);
-        JSplitPane all = new JSplitPane(JSplitPane.VERTICAL_SPLIT, top, chosen);
-        all.setResizeWeight(.48);
-        all.setBorder(null);
-        p.add(all);
-        cases.addListSelectionListener(e -> {
-            if (!e.getValueIsAdjusting()) showOp(cases.getSelectedValue());
+        JPanel resultsActions = panel(new BorderLayout(0, 4));
+        missingWarning.setForeground(new Color(160, 70, 40));
+        missingWarning.setBorder(new EmptyBorder(2, 4, 2, 4));
+        missingWarning.setVisible(false);
+        resultsActions.add(missingWarning, BorderLayout.NORTH);
+        resultsActions.add(button("Quitar caso", e -> removeCase()), BorderLayout.SOUTH);
+        found.add(resultsActions, BorderLayout.SOUTH);
+        p.add(q, BorderLayout.NORTH);
+        p.add(found, BorderLayout.CENTER);
+        candidates.addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) showOp(candidates.getSelectedValue());
         });
         return p;
     }
@@ -579,9 +573,9 @@ public final class MainFrame extends JFrame {
             }
             try {
                 data = get();
-                selectedIds.clear();
-                casesM.clear();
                 candidatesM.clear();
+                missingWarning.setText("");
+                missingWarning.setVisible(false);
                 status.setText(data.summary());
                 JOptionPane.showMessageDialog(MainFrame.this, data.summary(), "Procesamiento finalizado", JOptionPane.INFORMATION_MESSAGE);
             } catch (Exception e) {
@@ -595,6 +589,8 @@ public final class MainFrame extends JFrame {
     private void search() {
 
         candidatesM.clear();
+        missingWarning.setText("");
+        missingWarning.setVisible(false);
 
         List<String> missing =
                 new ArrayList<>();
@@ -776,19 +772,17 @@ public final class MainFrame extends JFrame {
         }
 
 
-        status.setText(
-
-                missing.isEmpty()
-
-                        ? "Coincidencias encontradas. "
-                        + "Selecciona las operaciones a agregar."
-
-                        : "DE11 no encontrados: "
-                        + String.join(
-                        ", ",
-                        missing
-                )
-        );
+        if (missing.isEmpty()) {
+            status.setText("Búsqueda completada.");
+        } else {
+            missingWarning.setText(
+                    "<html><b>⚠ DE11 no encontrados:</b><br>"
+                            + String.join(", ", missing)
+                            + "</html>"
+            );
+            missingWarning.setVisible(true);
+            status.setText("Búsqueda completada; algunos DE11 no se encontraron.");
+        }
     }
 
     private void addRelatedCandidates(
@@ -887,158 +881,35 @@ public final class MainFrame extends JFrame {
         return null;
     }
 
-    private void addCases() {
-
-        for (AppOperation selected : candidates.getSelectedValuesList()) {
-
-            OperationRelation parentRelation =
-                    findParentRelation(
-                            selected.id()
-                    );
-
-            /*
-             * Si seleccionamos un hijo:
-             *
-             * Compra
-             * └── Anulación  <- seleccionada
-             *
-             * agregamos primero el padre y luego
-             * todos los hijos del padre.
-             */
-            if (parentRelation != null) {
-
-                AppOperation parent =
-                        findOperation(
-                                parentRelation.originalOperationId()
-                        );
-
-                if (parent != null) {
-
-                    addCaseIfMissing(
-                            parent
-                    );
-
-                    addRelatedCases(
-                            parent
-                    );
-
-                } else {
-
-                    addCaseIfMissing(
-                            selected
-                    );
-                }
-
-                continue;
-            }
-
-            /*
-             * Si seleccionamos un padre:
-             *
-             * Compra <- seleccionada
-             * └── Anulación
-             *
-             * agregamos el padre y todos sus hijos.
-             *
-             * Si es independiente, simplemente
-             * no encontrará hijos.
-             */
-            addCaseIfMissing(
-                    selected
-            );
-
-            addRelatedCases(
-                    selected
-            );
-        }
-    }
-
-
-    private void addRelatedCases(
-            AppOperation parent
-    ) {
-
-        for (OperationRelation relation : data.relations()) {
-
-            if (
-                    !relation.originalOperationId()
-                            .equals(
-                                    parent.id()
-                            )
-            ) {
-                continue;
-            }
-
-            AppOperation child =
-                    findOperation(
-                            relation.relatedOperationId()
-                    );
-
-            if (child != null) {
-
-                addCaseIfMissing(
-                        child
-                );
-            }
-        }
-    }
-
-
-    private void addCaseIfMissing(
-            AppOperation operation
-    ) {
-
-        if (
-                operation != null
-                        &&
-                        selectedIds.add(
-                                operation.id()
-                        )
-        ) {
-
-            casesM.addElement(
-                    operation
-            );
-        }
-    }
-
-
     private void removeCase() {
-
-        AppOperation operation =
-                cases.getSelectedValue();
-
-        if (operation != null) {
-
-            selectedIds.remove(
-                    operation.id()
-            );
-
-            casesM.removeElement(
-                    operation
-            );
-
-            clear();
+        List<AppOperation> selected = candidates.getSelectedValuesList();
+        if (selected.isEmpty()) {
+            return;
         }
+
+        candidates.clearSelection();
+        for (AppOperation operation : selected) {
+            candidatesM.removeElement(operation);
+        }
+        clear();
     }
 
     private void exportPdf() {
 
         /*
-         * Tomar TODOS los casos que actualmente
-         * están en "Casos seleccionados".
+         * Exporta todas las coincidencias que siguen en la lista.
          */
         List<AppOperation> operations =
                 new ArrayList<>();
 
         for (
                 int i = 0;
-                i < casesM.size();
+                i < candidatesM.size();
                 i++
         ) {
 
             operations.add(
-                    casesM.getElementAt(i)
+                    candidatesM.getElementAt(i)
             );
         }
 
@@ -1047,7 +918,7 @@ public final class MainFrame extends JFrame {
 
             JOptionPane.showMessageDialog(
                     this,
-                    "No hay casos seleccionados para exportar.",
+                    "No hay coincidencias para exportar.",
                     "Exportar PDF",
                     JOptionPane.WARNING_MESSAGE
             );
