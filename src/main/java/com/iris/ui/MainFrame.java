@@ -16,14 +16,14 @@ import com.iris.export.PdfReportExporter;
 
 public final class MainFrame extends JFrame {
     private static final Color NAVY = new Color(20, 45, 70), TURQ = new Color(22, 184, 177), BG = new Color(244, 246, 248), TEXT = new Color(37, 55, 70);
-    private Path hpdhFile, lastDirectory;
+    private Path hpdhFile, mark1File, lastDirectory;
     private List<Path> issuerFiles = new ArrayList<>();
     private Worker worker;
-    private RealDataset data = new RealDataset(List.of(), Map.of(), List.of(), "Modo demo");
+    private RealDataset data = new RealDataset(List.of(), Map.of(), List.of(), "Sin datos procesados");
     private final AtomicBoolean cancelled = new AtomicBoolean();
-    private final JLabel hpdhState = new JLabel("HPDH: Sin archivo"), visaState = new JLabel("VISA: Sin archivo"), status = new JLabel("Datos ficticios · Estructuras ilustrativas"), operationBanner = new JLabel("Selecciona un caso");
+    private final JLabel channelState = new JLabel("Canal: Sin archivo"), issuerState = new JLabel("Emisor: Sin archivo"), mark1State = new JLabel("Mark1: Sin archivo"), status = new JLabel("Sin datos procesados"), operationBanner = new JLabel("Selecciona un caso");
     private final JProgressBar progress = new JProgressBar();
-    private final JTextArea search = new JTextArea(4, 10), inspector = new JTextArea(), evH = new JTextArea(), evV = new JTextArea(), evBH = new JTextArea(), evBV = new JTextArea();
+    private final JTextArea search = new JTextArea(4, 10), inspector = new JTextArea(), mark1Log = new JTextArea(), evH = new JTextArea(), evV = new JTextArea(), evBH = new JTextArea(), evBV = new JTextArea();
     private final JTextField evidenceSearch = new JTextField(20);
     private final DefaultListModel<AppOperation> candidatesM = new DefaultListModel<>(), casesM = new DefaultListModel<>();
     private final JList<AppOperation> candidates = new JList<>(candidatesM), cases = new JList<>(casesM);
@@ -79,52 +79,37 @@ public final class MainFrame extends JFrame {
         g.insets = new Insets(2, 4, 2, 4);
         g.gridy = 0;
         g.gridx = 0;
-        a.add(button("Archivo HPDH", e -> choose(true)), g);
+        a.add(button("Archivo Channel", e -> choose(true)), g);
         g.gridx = 1;
         a.add(button("Archivo Issuer", e -> choose(false)), g);
         g.gridx = 2;
-        a.add(button("Procesar archivos", e -> process()), g);
+        a.add(button("Archivo Mark1", e -> chooseMark1()), g);
         g.gridx = 3;
-        progress.setPreferredSize(new Dimension(90, 20));
-        a.add(progress, g);
+        a.add(button("Procesar", e -> process()), g);
         g.gridx = 4;
-        a.add(button("Cancelar", e -> cancel()), g);
+        progress.setPreferredSize(new Dimension(60, 18));
+        a.add(progress, g);
         g.gridx = 5;
-        JButton demo = button("Modo demo", e -> demo());
-        demo.setBackground(TURQ);
-        demo.setForeground(Color.WHITE);
-        a.add(demo, g);
+        a.add(button("Cancelar", e -> cancel()), g);
         g.gridx = 6;
-
         a.add(
                 button(
                         "PDF detallado",
-                        e -> exportPdf(
-                                PdfReportExporter.Mode.COMPLETE
-                        )
-                ),
-                g
-        );
-
-        g.gridx = 7;
-
-        a.add(
-                button(
-                        "PDF evidencia",
-                        e -> exportPdf(
-                                PdfReportExporter.Mode.EVIDENCE_ONLY
-                        )
+                        e -> exportPdf()
                 ),
                 g
         );
         g.gridy = 1;
         g.gridx = 0;
         g.gridwidth = 1;
-        hpdhState.setForeground(new Color(205, 220, 232));
-        visaState.setForeground(new Color(205, 220, 232));
-        a.add(hpdhState, g);
+        channelState.setForeground(new Color(205, 220, 232));
+        issuerState.setForeground(new Color(205, 220, 232));
+        mark1State.setForeground(new Color(205, 220, 232));
+        a.add(channelState, g);
         g.gridx = 1;
-        a.add(visaState, g);
+        a.add(issuerState, g);
+        g.gridx = 2;
+        a.add(mark1State, g);
         p.add(a, BorderLayout.EAST);
         return p;
     }
@@ -198,7 +183,7 @@ public final class MainFrame extends JFrame {
         tabs.addTab("Secuencia", new JScrollPane(new JList<>(seqM)));
         tabs.addTab("Evidencia", evidence());
         JPanel compare = panel(new BorderLayout());
-        compare.setBorder(new TitledBorder("Comparación HPDH / Issuer"));
+        compare.setBorder(new TitledBorder("Comparación Channel / Issuer"));
         compare.add(tabs);
         inspector.setEditable(false);
         inspector.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
@@ -228,11 +213,12 @@ public final class MainFrame extends JFrame {
             a.select(0, 0);
         }));
         p.add(tools, BorderLayout.NORTH);
-        for (JTextArea a : List.of(evH, evV, evBH, evBV)) {
+        for (JTextArea a : List.of(evH, mark1Log, evV, evBH, evBV)) {
             a.setEditable(false);
             a.setFont(new Font(Font.MONOSPACED, 0, 12));
         }
-        evTabs.addTab("HPDH", new JScrollPane(evH));
+        evTabs.addTab("Channel", new JScrollPane(evH));
+        evTabs.addTab("Mark1", new JScrollPane(mark1Log));
         evTabs.addTab("Issuer", new JScrollPane(evV));
         JSplitPane both = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, new JScrollPane(evBH), new JScrollPane(evBV));
         both.setResizeWeight(.5);
@@ -256,7 +242,7 @@ public final class MainFrame extends JFrame {
 
         fc.setDialogTitle(
                 hpdh
-                        ? "Seleccionar archivo de log HPDH"
+                        ? "Seleccionar archivo de log Channel"
                         : "Seleccionar archivos de log Issuers"
         );
 
@@ -302,11 +288,11 @@ public final class MainFrame extends JFrame {
             lastDirectory =
                     selected.getParent();
 
-            hpdhState.setText(
+            channelState.setText(
                     shortName(selected)
             );
 
-            hpdhState.setToolTipText(
+            channelState.setToolTipText(
                     selected
                             .toAbsolutePath()
                             .toString()
@@ -334,11 +320,11 @@ public final class MainFrame extends JFrame {
         // Mostramos cuántos archivos de Issuers quedaron cargados.
         if (issuerFiles.isEmpty()) {
 
-            visaState.setText(
+            issuerState.setText(
                     "Ningún archivo"
             );
 
-            visaState.setToolTipText(
+            issuerState.setToolTipText(
                     null
             );
 
@@ -347,11 +333,11 @@ public final class MainFrame extends JFrame {
             Path selected =
                     issuerFiles.get(0);
 
-            visaState.setText(
+            issuerState.setText(
                     shortName(selected)
             );
 
-            visaState.setToolTipText(
+            issuerState.setToolTipText(
                     selected
                             .toAbsolutePath()
                             .toString()
@@ -359,7 +345,7 @@ public final class MainFrame extends JFrame {
 
         } else {
 
-            visaState.setText(
+            issuerState.setText(
                     issuerFiles.size()
                             + " archivos Issuers"
             );
@@ -381,10 +367,42 @@ public final class MainFrame extends JFrame {
                 );
             }
 
-            visaState.setToolTipText(
+            issuerState.setToolTipText(
                     tooltip.toString()
             );
         }
+    }
+
+    private void chooseMark1() {
+        JFileChooser fc =
+                lastDirectory == null
+                        ? new JFileChooser()
+                        : new JFileChooser(lastDirectory.toFile());
+
+        fc.setDialogTitle("Seleccionar archivo Mark1");
+        fc.setFileSelectionMode(JFileChooser.FILES_ONLY);
+        fc.setAcceptAllFileFilterUsed(true);
+        fc.addChoosableFileFilter(
+                new javax.swing.filechooser.FileNameExtensionFilter(
+                        "Archivos de log",
+                        "log"
+                )
+        );
+        fc.addChoosableFileFilter(
+                new javax.swing.filechooser.FileNameExtensionFilter(
+                        "Archivos de texto",
+                        "txt"
+                )
+        );
+
+        if (fc.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+
+        mark1File = fc.getSelectedFile().toPath();
+        lastDirectory = mark1File.getParent();
+        mark1State.setText(shortName(mark1File));
+        mark1State.setToolTipText(mark1File.toAbsolutePath().toString());
     }
 
     private String shortName(Path p) {
@@ -527,7 +545,10 @@ public final class MainFrame extends JFrame {
 
     private void process() {
         if (hpdhFile == null && issuerFiles.isEmpty()) {
-            JOptionPane.showMessageDialog(this, "Selecciona al menos un archivo.");
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Selecciona un archivo Channel o Issuer para identificar los casos. Mark1 se asocia a esos casos mediante correlationId."
+            );
             return;
         }
         cancelled.set(false);
@@ -544,7 +565,7 @@ public final class MainFrame extends JFrame {
 
     private final class Worker extends SwingWorker<RealDataset, Void> {
         protected RealDataset doInBackground() throws Exception {
-            return new RealProcessor().process(hpdhFile, issuerFiles, cancelled);
+            return new RealProcessor().process(hpdhFile, issuerFiles, mark1File, cancelled);
         }
 
         protected void done() {
@@ -998,9 +1019,7 @@ public final class MainFrame extends JFrame {
         }
     }
 
-    private void exportPdf(
-            PdfReportExporter.Mode mode
-    ) {
+    private void exportPdf() {
 
         /*
          * Tomar TODOS los casos que actualmente
@@ -1045,11 +1064,7 @@ public final class MainFrame extends JFrame {
                 );
 
 
-        chooser.setDialogTitle(
-                mode == PdfReportExporter.Mode.COMPLETE
-                        ? "Guardar PDF detallado"
-                        : "Guardar PDF de evidencia"
-        );
+        chooser.setDialogTitle("Guardar PDF detallado");
 
 
         chooser.setFileSelectionMode(
@@ -1070,10 +1085,7 @@ public final class MainFrame extends JFrame {
         );
 
 
-        String suggestedName =
-                mode == PdfReportExporter.Mode.COMPLETE
-                        ? "Casos_Detallados.pdf"
-                        : "Casos_Evidencia.pdf";
+        String suggestedName = "Casos_Detallados.pdf";
 
 
         chooser.setSelectedFile(
@@ -1186,25 +1198,11 @@ public final class MainFrame extends JFrame {
             );
 
 
-            if (
-                    mode
-                            == PdfReportExporter.Mode.COMPLETE
-            ) {
-
-                PdfReportExporter.exportComplete(
-                        output,
-                        operations,
-                        data.relations()
-                );
-
-            } else {
-
-                PdfReportExporter.exportEvidence(
-                        output,
-                        operations,
-                        data.relations()
-                );
-            }
+            PdfReportExporter.exportComplete(
+                    output,
+                    operations,
+                    data.relations()
+            );
 
 
             status.setText(
@@ -1271,11 +1269,11 @@ public final class MainFrame extends JFrame {
                                 + "  "
                 )
         );
-        for (var m : o.messages()) seqM.addElement(m.protocol() + " · " + m.direction() + " · " + m.note());
+        for (var m : o.messages()) seqM.addElement(displayProtocol(m.protocol()) + " · " + m.direction() + " · " + m.note());
         addView(
                 request,
                 pick(o, "HPDH", AppMessage.Direction.REQUEST),
-                "Request HPDH"
+                "Request Channel"
         );
 
         AppMessage issuerRequest =
@@ -1339,12 +1337,13 @@ public final class MainFrame extends JFrame {
         addView(
                 response,
                 pick(o, "HPDH", AppMessage.Direction.RESPONSE),
-                "Response HPDH"
+                "Response Channel"
         );
         evH.setText(o.evidenceHpdh());
         evV.setText(o.evidenceIssuer());
         evBH.setText(o.evidenceHpdh());
         evBV.setText(o.evidenceIssuer());
+        mark1Log.setText(o.evidenceMark1());
         inspector.setText("DE11: " + o.de11() + "\nCorrelationId: " + o.correlationId() + "\nRRN: " + nv(o.rrn()) + "\nTerminal: " + nv(o.terminal()) + "\n\nDiagnóstico:\n" + String.join("\n", o.diagnostics()));
         history.revalidate();
         request.revalidate();
@@ -1353,6 +1352,10 @@ public final class MainFrame extends JFrame {
 
     private AppMessage pick(AppOperation o, String p, AppMessage.Direction d) {
         return o.messages().stream().filter(x -> x.protocol().equals(p) && x.direction() == d).findFirst().orElse(null);
+    }
+
+    private String displayProtocol(String protocol) {
+        return protocol.equals("HPDH") ? "Channel" : protocol;
     }
 
     private void addView(
@@ -1401,7 +1404,7 @@ public final class MainFrame extends JFrame {
              */
             DefaultMutableTreeNode root =
                     new DefaultMutableTreeNode(
-                            m.protocol()
+                            displayProtocol(m.protocol())
                                     + " · "
                                     + m.direction()
                     );
@@ -1607,7 +1610,12 @@ public final class MainFrame extends JFrame {
     }
 
     private JTextArea currentEv() {
-        return evTabs.getSelectedIndex() == 1 ? evV : evH;
+        return switch (evTabs.getSelectedIndex()) {
+            case 1 -> mark1Log;
+            case 2 -> evV;
+            case 3 -> evBH;
+            default -> evH;
+        };
     }
 
     private void findEv(boolean f) {
@@ -1625,6 +1633,7 @@ public final class MainFrame extends JFrame {
         history.removeAll();
         request.removeAll();
         response.removeAll();
+        mark1Log.setText("");
         seqM.clear();
         for (JTextArea a : List.of(evH, evV, evBH, evBV)) a.setText("");
         inspector.setText("");
@@ -1635,11 +1644,6 @@ public final class MainFrame extends JFrame {
         request.repaint();
         response.revalidate();
         response.repaint();
-    }
-
-    private void demo() {
-        status.setText("Datos ficticios · Estructuras ilustrativas");
-        JOptionPane.showMessageDialog(this, "Esta versión conserva la interfaz aprobada. El siguiente ajuste reincorporará los datos demo completos sin afectar la carga real.");
     }
 
     private static String nv(String s) {

@@ -16,12 +16,6 @@ import java.util.Locale;
 
 public final class PdfReportExporter {
 
-    public enum Mode {
-        COMPLETE,
-        EVIDENCE_ONLY
-    }
-
-
     private PdfReportExporter() {
     }
 
@@ -41,32 +35,13 @@ public final class PdfReportExporter {
         export(
                 output,
                 operations,
-                relations,
-                Mode.COMPLETE
+                relations
         );
     }
-
-
-    public static void exportEvidence(
-            Path output,
-            List<AppOperation> operations,
-            List<OperationRelation> relations
-    ) throws IOException {
-
-        export(
-                output,
-                operations,
-                relations,
-                Mode.EVIDENCE_ONLY
-        );
-    }
-
-
     private static void export(
             Path output,
             List<AppOperation> operations,
-            List<OperationRelation> relations,
-            Mode mode
+            List<OperationRelation> relations
     ) throws IOException {
 
         if (output == null) {
@@ -148,11 +123,7 @@ public final class PdfReportExporter {
          * =====================================================
          */
 
-        report.title(
-                mode == Mode.COMPLETE
-                        ? "Evidencia detallada de casos"
-                        : "Evidencia de logs"
-        );
+        report.title("Evidencia detallada de casos");
 
 
         report.text(
@@ -247,43 +218,34 @@ public final class PdfReportExporter {
             report.space();
 
 
-            if (mode == Mode.COMPLETE) {
-
-                /*
-                 * =============================================
-                 * PDF COMPLETO
-                 * =============================================
-                 */
-
-                addMessage(
-                        report,
-                        operation,
-                        "HPDH",
-                        AppMessage.Direction.REQUEST,
-                        "Request HPDH"
-                );
+            addMessage(
+                    report,
+                    operation,
+                    "HPDH",
+                    AppMessage.Direction.REQUEST,
+                    "Request HPDH"
+            );
 
 
-                addIssuerMessage(
-                        report,
-                        operation,
-                        AppMessage.Direction.REQUEST
-                );
+            addIssuerMessage(
+                    report,
+                    operation,
+                    AppMessage.Direction.REQUEST
+            );
 
-                addIssuerMessage(
-                        report,
-                        operation,
-                        AppMessage.Direction.RESPONSE
-                );
+            addIssuerMessage(
+                    report,
+                    operation,
+                    AppMessage.Direction.RESPONSE
+            );
 
-                addMessage(
-                        report,
-                        operation,
-                        "HPDH",
-                        AppMessage.Direction.RESPONSE,
-                        "Response HPDH"
-                );
-            }
+            addMessage(
+                    report,
+                    operation,
+                    "HPDH",
+                    AppMessage.Direction.RESPONSE,
+                    "Response HPDH"
+            );
 
 
             /*
@@ -293,7 +255,7 @@ public final class PdfReportExporter {
              */
 
             report.subHeading(
-                    "Evidencia HPDH"
+                    "Evidencia Channel"
             );
 
 
@@ -314,6 +276,26 @@ public final class PdfReportExporter {
                 );
             }
 
+            report.space();
+
+            report.subHeading("Evidencia Mark1");
+
+            if (
+                    operation.evidenceMark1() == null
+                            ||
+                            operation.evidenceMark1().isBlank()
+            ) {
+
+                report.text(
+                        "No hay evidencia Mark1 disponible."
+                );
+
+            } else {
+
+                report.monoBlock(
+                        operation.evidenceMark1()
+                );
+            }
 
             report.space();
 
@@ -575,11 +557,15 @@ public final class PdfReportExporter {
         );
 
 
-        report.monoBlock(
-                safe(
-                        message.raw()
-                )
-        );
+        String raw = safe(message.raw());
+        if (
+                "VISA".equalsIgnoreCase(protocol)
+                        || "MASTERCARD".equalsIgnoreCase(protocol)
+        ) {
+            report.hexBlock(raw);
+        } else {
+            report.monoBlock(raw);
+        }
 
 
         report.text(
@@ -769,7 +755,6 @@ public final class PdfReportExporter {
         private static final int MONO_WRAP =
                 110;
 
-
         private final List<List<PrintLine>> pages =
                 new ArrayList<>();
 
@@ -919,9 +904,39 @@ public final class PdfReportExporter {
 
             for (String line : lines) {
 
-                mono(
-                        line
-                );
+                        mono(line);
+            }
+        }
+
+        void hexBlock(String raw) {
+            if (raw == null || raw.isBlank()) {
+                monoBlock(raw);
+                return;
+            }
+
+            String compact = raw.replaceAll("\\s+", "");
+            if (!compact.matches("[0-9a-fA-F]+") || compact.length() % 2 != 0) {
+                monoBlock(raw);
+                return;
+            }
+
+            StringBuilder line = new StringBuilder();
+            for (int i = 0; i < compact.length(); i += 2) {
+                String byteValue = compact.substring(i, i + 2);
+                int addedLength = byteValue.length() + (line.isEmpty() ? 0 : 1);
+                if (line.length() + addedLength > MONO_WRAP) {
+                    mono(line.toString());
+                    line.setLength(0);
+                }
+
+                if (!line.isEmpty()) {
+                    line.append(' ');
+                }
+                line.append(byteValue);
+            }
+
+            if (!line.isEmpty()) {
+                mono(line.toString());
             }
         }
 
@@ -1207,11 +1222,9 @@ public final class PdfReportExporter {
 
 
             for (String line : lines) {
-
                 ensure(
                         1
                 );
-
 
                 current.add(
                         new PrintLine(
@@ -1233,10 +1246,8 @@ public final class PdfReportExporter {
                             + required
                             <= MAX_LINES
             ) {
-
                 return;
             }
-
 
             pageBreak();
         }

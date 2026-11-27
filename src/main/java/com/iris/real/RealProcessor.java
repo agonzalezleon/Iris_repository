@@ -44,6 +44,7 @@ public final class RealProcessor {
  public RealDataset process(
          Path hpdh,
          List<Path> issuers,
+         Path mark1,
          AtomicBoolean cancel
  ) throws Exception {
 
@@ -204,6 +205,15 @@ public final class RealProcessor {
   ids.addAll(
           mmap.keySet()
   );
+
+  Map<String, String> mark1Evidence =
+          mark1 == null
+                  ? Map.of()
+                  : readMark1Evidence(
+                          mark1,
+                          ids,
+                          cancel
+                  );
 
 
   /*
@@ -559,6 +569,7 @@ public final class RealProcessor {
                    msgs,
                    evidenceH,
                    evidenceV,
+                   mark1Evidence.getOrDefault(id, ""),
                    diag
            )
    );
@@ -901,6 +912,58 @@ public final class RealProcessor {
 
   return out;
  }
+
+ private static Map<String, String> readMark1Evidence(
+         Path file,
+         Set<String> ids,
+         AtomicBoolean cancel
+ ) throws IOException {
+  Map<String, StringBuilder> builders =
+          new LinkedHashMap<>();
+  Map<String, String> normalizedIds =
+          new HashMap<>();
+
+  for (String id : ids) {
+   builders.put(id, new StringBuilder());
+   normalizedIds.put(id.toLowerCase(Locale.ROOT), id);
+  }
+
+  Pattern correlationId =
+          Pattern.compile(
+                  "[0-9a-fA-F]{8}-"
+                          + "[0-9a-fA-F]{4}-"
+                          + "[0-9a-fA-F]{4}-"
+                          + "[0-9a-fA-F]{4}-"
+                          + "[0-9a-fA-F]{12}"
+          );
+
+  try (var reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+   String line;
+   while ((line = reader.readLine()) != null) {
+    if (cancel.get()) {
+     return Map.of();
+    }
+
+    Matcher matcher = correlationId.matcher(line);
+    Set<String> lineIds = new HashSet<>();
+    while (matcher.find()) {
+     String id = normalizedIds.get(
+             matcher.group().toLowerCase(Locale.ROOT)
+     );
+     if (id != null && lineIds.add(id)) {
+      builders.get(id)
+              .append(line)
+              .append(System.lineSeparator());
+     }
+    }
+   }
+  }
+
+  Map<String, String> out = new LinkedHashMap<>();
+  builders.forEach((id, text) -> out.put(id, text.toString()));
+  return out;
+ }
+
  /*
   * =========================================================
   * PRIMER MATCH
