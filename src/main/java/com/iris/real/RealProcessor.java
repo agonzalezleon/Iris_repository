@@ -361,6 +361,7 @@ public final class RealProcessor {
                      hd.decode(
                              request.rawHex()
                      ),
+                     request.timestamp(),
                      request.sourcePattern()
              )
      );
@@ -381,6 +382,7 @@ public final class RealProcessor {
                      hd.decode(
                              response.rawHex()
                      ),
+                     response.timestamp(),
                      response.sourcePattern()
              )
      );
@@ -415,6 +417,7 @@ public final class RealProcessor {
                      vd.decode(
                              request.rawHex()
                      ),
+                     request.timestamp(),
                      request.note()
              )
      );
@@ -437,6 +440,7 @@ public final class RealProcessor {
                      vd.decode(
                              response.rawHex()
                      ),
+                     response.timestamp(),
                      response.note()
              )
      );
@@ -461,6 +465,7 @@ public final class RealProcessor {
                      md.decode(
                              request.rawHex()
                      ),
+                     request.timestamp(),
                      request.note()
              )
      );
@@ -477,6 +482,7 @@ public final class RealProcessor {
                      md.decode(
                              response.rawHex()
                      ),
+                     response.timestamp(),
                      response.note()
              )
      );

@@ -9,6 +9,9 @@ import javax.swing.border.*;
 import javax.swing.tree.*;
 import java.awt.*;
 import java.nio.file.*;
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -1242,6 +1245,7 @@ public final class MainFrame extends JFrame {
         clear();
         if (o == null) return;
         operationBanner.setText("  DE11 · " + o.de11() + "    |    correlationId: " + o.correlationId() + "    |    RRN: " + nv(o.rrn()));
+        populateSequence(o);
         String displayedName =
                 OperationNameBuilder.fullName(o);
 
@@ -1269,7 +1273,6 @@ public final class MainFrame extends JFrame {
                                 + "  "
                 )
         );
-        for (var m : o.messages()) seqM.addElement(displayProtocol(m.protocol()) + " · " + m.direction() + " · " + m.note());
         addView(
                 request,
                 pick(o, "HPDH", AppMessage.Direction.REQUEST),
@@ -1348,6 +1351,130 @@ public final class MainFrame extends JFrame {
         history.revalidate();
         request.revalidate();
         response.revalidate();
+    }
+
+    private void populateSequence(AppOperation operation) {
+        List<SequenceEvent> events = new ArrayList<>();
+
+        TimeRange channel = messageTimes(operation, "HPDH");
+        addEvent(events, "Channel · Request", channel.start());
+        addEvent(events, "Channel · Response", channel.end());
+
+        TimeRange mark1 = evidenceTimes(operation.evidenceMark1());
+        addEvent(events, "Mark1 · Primer evento", mark1.start());
+        addEvent(events, "Mark1 · Último evento", mark1.end());
+
+        String issuer = operation.messages().stream()
+                .map(AppMessage::protocol)
+                .filter(protocol -> protocol.equals("VISA") || protocol.equals("MASTERCARD"))
+                .findFirst()
+                .orElse(null);
+        TimeRange issuerTimes = issuer == null
+                ? TimeRange.EMPTY
+                : messageTimes(operation, issuer);
+        String issuerLabel = issuer == null
+                ? "Visa/Mastercard"
+                : issuer.equals("VISA") ? "Visa" : "Mastercard";
+        addEvent(events, issuerLabel + " · Request", issuerTimes.start());
+        addEvent(events, issuerLabel + " · Response", issuerTimes.end());
+
+        events.stream()
+                .filter(event -> event.timestamp() != null)
+                .sorted(Comparator.comparing(event -> event.timestamp().toInstant()))
+                .forEach(event -> seqM.addElement(
+                        event.label() + " · " + formatTimestamp(event.timestamp())
+                ));
+
+        events.stream()
+                .filter(event -> event.timestamp() == null)
+                .forEach(event -> seqM.addElement(event.label() + " · Hora no disponible"));
+
+        seqM.addElement("");
+        seqM.addElement("Duraciones");
+        seqM.addElement("Total Channel (Request → Response) · " + formatDuration(channel));
+        seqM.addElement("Mark1 (primer → último evento) · " + formatDuration(mark1));
+        seqM.addElement(issuerLabel + " (Request → Response) · " + formatDuration(issuerTimes));
+    }
+
+    private TimeRange messageTimes(AppOperation operation, String protocol) {
+        List<OffsetDateTime> requests = operation.messages().stream()
+                .filter(message -> message.protocol().equalsIgnoreCase(protocol))
+                .filter(message -> message.direction() == AppMessage.Direction.REQUEST)
+                .map(AppMessage::timestamp)
+                .filter(Objects::nonNull)
+                .toList();
+        List<OffsetDateTime> responses = operation.messages().stream()
+                .filter(message -> message.protocol().equalsIgnoreCase(protocol))
+                .filter(message -> message.direction() == AppMessage.Direction.RESPONSE)
+                .map(AppMessage::timestamp)
+                .filter(Objects::nonNull)
+                .toList();
+
+        return new TimeRange(earliest(requests), latest(responses));
+    }
+
+    private TimeRange evidenceTimes(String evidence) {
+        if (evidence == null || evidence.isBlank()) {
+            return TimeRange.EMPTY;
+        }
+
+        OffsetDateTime first = null;
+        OffsetDateTime last = null;
+        for (String line : evidence.split("\\R")) {
+            OffsetDateTime timestamp = LogTimestamp.first(line);
+            if (timestamp == null) {
+                continue;
+            }
+            if (first == null || timestamp.toInstant().isBefore(first.toInstant())) {
+                first = timestamp;
+            }
+            if (last == null || timestamp.toInstant().isAfter(last.toInstant())) {
+                last = timestamp;
+            }
+        }
+        return new TimeRange(first, last);
+    }
+
+    private OffsetDateTime earliest(List<OffsetDateTime> timestamps) {
+        return timestamps.stream()
+                .min(Comparator.comparing(OffsetDateTime::toInstant))
+                .orElse(null);
+    }
+
+    private OffsetDateTime latest(List<OffsetDateTime> timestamps) {
+        return timestamps.stream()
+                .max(Comparator.comparing(OffsetDateTime::toInstant))
+                .orElse(null);
+    }
+
+    private void addEvent(List<SequenceEvent> events, String label, OffsetDateTime timestamp) {
+        events.add(new SequenceEvent(label, timestamp));
+    }
+
+    private String formatTimestamp(OffsetDateTime timestamp) {
+        return timestamp.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS XXX"));
+    }
+
+    private String formatDuration(TimeRange range) {
+        if (range.start() == null || range.end() == null) {
+            return "No disponible (faltan marcas de tiempo)";
+        }
+
+        long millis = Duration.between(
+                range.start().toInstant(),
+                range.end().toInstant()
+        ).toMillis();
+        if (millis < 0) {
+            return "No disponible (orden temporal inválido)";
+        }
+        return String.format(Locale.ROOT, "%d.%03d s", millis / 1000, millis % 1000);
+    }
+
+    private record TimeRange(OffsetDateTime start, OffsetDateTime end) {
+        private static final TimeRange EMPTY = new TimeRange(null, null);
+    }
+
+    private record SequenceEvent(String label, OffsetDateTime timestamp) {
     }
 
     private AppMessage pick(AppOperation o, String p, AppMessage.Direction d) {

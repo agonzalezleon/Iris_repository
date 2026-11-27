@@ -1,6 +1,7 @@
 package com.iris.message;
 
 import com.iris.evidence.SourceRange;
+import com.iris.model.LogTimestamp;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -1166,6 +1167,8 @@ public final class VisaMessageExtractor {
           ),
 
           association,
+
+          LogTimestamp.first(line.text),
 
           note
   );

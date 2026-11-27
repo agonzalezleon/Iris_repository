@@ -1,5 +1,6 @@
 package com.iris.hpdh;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 
 public final class HpdhExtractionModel {
@@ -12,7 +13,8 @@ public final class HpdhExtractionModel {
                            String stan, String terminal, String rrn, String text) {}
 
     public record WireMessage(Direction direction, String correlationId, String rawHex,
-                              long lineNumber, Confidence confidence, String sourcePattern) {}
+                              long lineNumber, Confidence confidence, OffsetDateTime timestamp,
+                              String sourcePattern) {}
 
     public record Transaction(String correlationId, List<LogEvent> events,
                               List<WireMessage> requests, List<WireMessage> responses,

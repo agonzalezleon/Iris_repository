@@ -1,6 +1,7 @@
 package com.iris.message;
 
 import com.iris.evidence.SourceRange;
+import com.iris.model.LogTimestamp;
 
 import java.io.BufferedReader;
 import java.io.FileInputStream;
@@ -506,7 +507,7 @@ public final class MastercardMessageExtractor {
                 ),
 
                 association,
-
+                LogTimestamp.first(line.text),
                 note
         );
     }

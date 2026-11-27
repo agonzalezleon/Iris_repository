@@ -1,6 +1,7 @@
 package com.iris.hpdh;
 
 import com.iris.hpdh.HpdhExtractionModel.*;
+import com.iris.model.LogTimestamp;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -42,9 +43,9 @@ public final class HpdhLogExtractor {
                         ,first(TERMINAL,line),first(RRN,line),line);
                 t.events.add(ev);
                 String request = requestHex(line);
-                if (request != null) t.requests.add(new WireMessage(Direction.REQUEST,cid,normalizeHex(request),lineNo,Confidence.DIRECT_CORRELATION_ID,requestPattern(line)));
+                if (request != null) t.requests.add(new WireMessage(Direction.REQUEST,cid,normalizeHex(request),lineNo,Confidence.DIRECT_CORRELATION_ID,LogTimestamp.first(line),requestPattern(line)));
                 String response = first(OUTBOUND,line);
-                if (response != null) t.responses.add(new WireMessage(Direction.RESPONSE,cid,normalizeHex(response),lineNo,Confidence.DIRECT_CORRELATION_ID,"PosProtocolChannelWriter/outbound wire"));
+                if (response != null) t.responses.add(new WireMessage(Direction.RESPONSE,cid,normalizeHex(response),lineNo,Confidence.DIRECT_CORRELATION_ID,LogTimestamp.first(line),"PosProtocolChannelWriter/outbound wire"));
             }
         }
         List<Transaction> out = new ArrayList<>();
