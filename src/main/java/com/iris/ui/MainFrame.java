@@ -6,6 +6,7 @@ import com.iris.real.*;
 import java.io.File;
 import javax.swing.*;
 import javax.swing.border.*;
+import javax.swing.plaf.basic.BasicTabbedPaneUI;
 import javax.swing.tree.*;
 import java.awt.*;
 import java.nio.file.*;
@@ -18,25 +19,34 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import com.iris.export.PdfReportExporter;
 
 public final class MainFrame extends JFrame {
-    private static final Color NAVY = new Color(20, 45, 70), TURQ = new Color(22, 184, 177), BG = new Color(244, 246, 248), TEXT = new Color(37, 55, 70);
+    private static final Color TURQ = new Color(22, 184, 177), ICON_TURQ = new Color(22, 184, 177), TREE_LINE = new Color(145, 205, 201), ICON_FILL = new Color(190, 231, 228), SELECT_TURQ = new Color(105, 208, 203), PALE_TURQ = new Color(215, 229, 227), HEADER_BG = new Color(239, 247, 246), HEADER_GREEN = new Color(47, 59, 74), HEADER_LINE = new Color(255, 196, 0), WARNING = new Color(255, 196, 0), EMPTY_BG = new Color(238, 238, 238), SUCCESS = new Color(64, 125, 105), BG = Color.WHITE, TEXT = Color.BLACK, BORDER = new Color(215, 225, 224);
+
+    static {
+        applyPaletteDefaults();
+    }
+
     private Path hpdhFile, mark1File, lastDirectory;
     private List<Path> issuerFiles = new ArrayList<>();
     private Worker worker;
     private RealDataset data = new RealDataset(List.of(), Map.of(), List.of(), "Sin datos procesados");
     private final AtomicBoolean cancelled = new AtomicBoolean();
-    private final JLabel channelState = new JLabel("Canal: Sin archivo"), issuerState = new JLabel("Emisor: Sin archivo"), mark1State = new JLabel("Mark1: Sin archivo"), status = new JLabel("Sin datos procesados"), operationBanner = new JLabel("Selecciona un caso");
+    private final JLabel channelState = new JLabel("Canal: Sin archivo"), issuerState = new JLabel("Emisor: Sin archivo"), mark1State = new JLabel("Mark1: Sin archivo"), operationBanner = new JLabel("Selecciona un caso");
     private final JProgressBar progress = new JProgressBar();
-    private final JTextArea search = new JTextArea(4, 10), inspector = new JTextArea(), mark1Log = new JTextArea(), evH = new JTextArea(), evV = new JTextArea(), evBH = new JTextArea(), evBV = new JTextArea();
+    private final JTextArea search = new JTextArea(4, 10), inspector = new JTextArea(), mark1Log = new JTextArea(), evH = new JTextArea(), evV = new JTextArea();
     private final JTextField evidenceSearch = new JTextField(20);
     private final DefaultListModel<AppOperation> candidatesM = new DefaultListModel<>();
     private final JList<AppOperation> candidates = new JList<>(candidatesM);
+    private final JPanel candidatesPane = new JPanel(new BorderLayout());
+    private final JScrollPane candidatesScroll = new JScrollPane(candidates);
     private final JLabel missingWarning = new JLabel();
     private final JPanel history = new JPanel(), request = new JPanel(new GridLayout(1, 2, 8, 0)), response = new JPanel(new GridLayout(1, 2, 8, 0));
     private final JTabbedPane tabs = new JTabbedPane(), evTabs = new JTabbedPane();
     private final DefaultListModel<String> seqM = new DefaultListModel<>();
 
     public MainFrame() {
-        super("ÍRIS · Transaction Message Analyzer");
+        super("IRIS · Transaction Message Analyzer");
+        tabs.setUI(new TurquoiseTabbedPaneUI());
+        evTabs.setUI(new TurquoiseTabbedPaneUI());
         candidates.setCellRenderer(
                 operationRenderer()
         );
@@ -51,9 +61,31 @@ public final class MainFrame extends JFrame {
         add(body(), BorderLayout.CENTER);
     }
 
+    private static void applyPaletteDefaults() {
+        UIManager.put("TitledBorder.border", BorderFactory.createLineBorder(PALE_TURQ));
+        UIManager.put("TitledBorder.titleColor", TEXT);
+        UIManager.put("ScrollPane.border", BorderFactory.createLineBorder(PALE_TURQ));
+        UIManager.put("TabbedPane.background", Color.WHITE);
+        UIManager.put("TabbedPane.foreground", TEXT);
+        UIManager.put("TabbedPane.light", PALE_TURQ);
+        UIManager.put("TabbedPane.highlight", PALE_TURQ);
+        UIManager.put("TabbedPane.shadow", PALE_TURQ);
+        UIManager.put("TabbedPane.darkShadow", PALE_TURQ);
+        UIManager.put("TabbedPane.contentAreaColor", Color.WHITE);
+        UIManager.put("TabbedPane.selected", HEADER_BG);
+        UIManager.put("TabbedPane.focus", PALE_TURQ);
+        UIManager.put("TabbedPane.borderHightlight", PALE_TURQ);
+        UIManager.put("SplitPane.background", PALE_TURQ);
+        UIManager.put("SplitPane.border", BorderFactory.createLineBorder(PALE_TURQ));
+        UIManager.put("SplitPane.dividerFocusColor", PALE_TURQ);
+        UIManager.put("Tree.hash", TREE_LINE);
+        UIManager.put("Button.focus", SELECT_TURQ);
+        UIManager.put("Button.select", SELECT_TURQ);
+    }
+
     private JComponent header() {
         JPanel p = new JPanel(new BorderLayout(18, 0));
-        p.setBackground(NAVY);
+        p.setBackground(HEADER_GREEN);
         p.setBorder(new CompoundBorder(new MatteBorder(0, 0, 3, 0, TURQ), new EmptyBorder(12, 16, 12, 16)));
         JPanel brand = new JPanel(new BorderLayout(12, 0));
         brand.setOpaque(false);
@@ -67,7 +99,7 @@ public final class MainFrame extends JFrame {
         title.setForeground(Color.WHITE);
         title.setFont(title.getFont().deriveFont(Font.BOLD, 24f));
         JLabel sub = new JLabel("Transaction Message Analyzer");
-        sub.setForeground(new Color(205, 220, 232));
+        sub.setForeground(Color.WHITE);
         words.add(title);
         words.add(sub);
         brand.add(mark, BorderLayout.WEST);
@@ -85,7 +117,7 @@ public final class MainFrame extends JFrame {
         g.gridx = 2;
         a.add(button("Archivo Mark1", e -> chooseMark1()), g);
         g.gridx = 3;
-        a.add(button("Procesar", e -> process()), g);
+        a.add(primaryButton("Procesar", e -> process()), g);
         g.gridx = 4;
         progress.setPreferredSize(new Dimension(60, 18));
         a.add(progress, g);
@@ -102,9 +134,9 @@ public final class MainFrame extends JFrame {
         g.gridy = 1;
         g.gridx = 0;
         g.gridwidth = 1;
-        channelState.setForeground(new Color(205, 220, 232));
-        issuerState.setForeground(new Color(205, 220, 232));
-        mark1State.setForeground(new Color(205, 220, 232));
+        channelState.setForeground(Color.WHITE);
+        issuerState.setForeground(Color.WHITE);
+        mark1State.setForeground(Color.WHITE);
         a.add(channelState, g);
         g.gridx = 1;
         a.add(issuerState, g);
@@ -116,8 +148,57 @@ public final class MainFrame extends JFrame {
 
     private JButton button(String s, java.awt.event.ActionListener l) {
         JButton b = new JButton(s);
+        b.setBackground(Color.WHITE);
+        b.setForeground(TEXT);
+        b.setOpaque(true);
+        b.setFocusPainted(false);
+        b.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(PALE_TURQ),
+                new EmptyBorder(4, 8, 4, 8)
+        ));
         b.addActionListener(l);
         return b;
+    }
+
+    private JButton primaryButton(String s, java.awt.event.ActionListener l) {
+        PrimaryMetalButton b = new PrimaryMetalButton(s);
+        b.addActionListener(l);
+        b.setForeground(TEXT);
+        b.setOpaque(false);
+        b.setFocusPainted(false);
+        b.setBorder(new EmptyBorder(4, 10, 4, 10));
+        return b;
+    }
+
+    private static final class PrimaryMetalButton extends JButton {
+        private PrimaryMetalButton(String text) {
+            super(text);
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            Graphics2D g = (Graphics2D) graphics.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            int width = getWidth();
+            int height = getHeight();
+
+            GradientPaint gradient = new GradientPaint(
+                    0,
+                    0,
+                    new Color(66, 199, 190),
+                    0,
+                    height,
+                    TURQ
+            );
+            g.setPaint(gradient);
+            g.fillRoundRect(0, 0, width - 1, height - 1, 8, 8);
+            g.setColor(new Color(255, 255, 255, 150));
+            g.drawLine(2, 1, width - 3, 1);
+            g.setColor(TURQ);
+            g.drawRoundRect(0, 0, width - 1, height - 1, 8, 8);
+            g.dispose();
+            super.paintComponent(graphics);
+        }
     }
 
     private JComponent body() {
@@ -130,20 +211,32 @@ public final class MainFrame extends JFrame {
 
     private JComponent left() {
         JPanel p = panel(new BorderLayout(0, 8));
-        p.setBorder(new CompoundBorder(new MatteBorder(0, 0, 0, 1, new Color(220, 226, 232)), new EmptyBorder(12, 12, 12, 12)));
+        p.setBorder(new CompoundBorder(new MatteBorder(0, 0, 0, 1, TURQ), new EmptyBorder(12, 12, 12, 12)));
         JLabel x = new JLabel("Mis casos");
         x.setFont(x.getFont().deriveFont(Font.BOLD, 18f));
         p.add(x, BorderLayout.NORTH);
         JPanel q = panel(new BorderLayout(0, 5));
         q.add(new JLabel("Buscar DE11 (uno por línea)"), BorderLayout.NORTH);
-        q.add(new JScrollPane(search));
-        q.add(button("Buscar", e -> search()), BorderLayout.SOUTH);
+        JScrollPane searchScroll = new JScrollPane(search);
+        searchScroll.setBorder(BorderFactory.createLineBorder(TURQ));
+        q.add(searchScroll);
+        q.add(primaryButton("Buscar", e -> search()), BorderLayout.SOUTH);
         JPanel found = panel(new BorderLayout(0, 4));
-        found.setBorder(new TitledBorder("Coincidencias"));
+        found.setBorder(BorderFactory.createTitledBorder(
+                BorderFactory.createLineBorder(TURQ),
+                "Coincidencias"
+        ));
         candidates.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
-        found.add(new JScrollPane(candidates));
+        candidatesScroll.setBorder(BorderFactory.createLineBorder(TURQ));
+        candidatesPane.setBackground(EMPTY_BG);
+        candidatesScroll.getViewport().setBackground(EMPTY_BG);
+        candidates.setBackground(EMPTY_BG);
+        candidatesPane.add(candidatesScroll);
+        found.add(candidatesPane);
         JPanel resultsActions = panel(new BorderLayout(0, 4));
-        missingWarning.setForeground(new Color(160, 70, 40));
+        missingWarning.setForeground(TEXT);
+        missingWarning.setBackground(WARNING);
+        missingWarning.setOpaque(true);
         missingWarning.setBorder(new EmptyBorder(2, 4, 2, 4));
         missingWarning.setVisible(false);
         resultsActions.add(missingWarning, BorderLayout.NORTH);
@@ -162,14 +255,14 @@ public final class MainFrame extends JFrame {
         root.setBackground(BG);
         root.setBorder(new EmptyBorder(10, 10, 10, 10));
         operationBanner.setOpaque(true);
-        operationBanner.setBackground(new Color(232, 247, 246));
+        operationBanner.setBackground(Color.WHITE);
         operationBanner.setForeground(TEXT);
         operationBanner.setFont(operationBanner.getFont().deriveFont(Font.BOLD, 15f));
         operationBanner.setBorder(new CompoundBorder(new MatteBorder(0, 4, 0, 0, TURQ), new EmptyBorder(8, 10, 8, 10)));
         history.setLayout(new BoxLayout(history, BoxLayout.X_AXIS));
         history.setBackground(Color.WHITE);
         JScrollPane hs = new JScrollPane(history, JScrollPane.VERTICAL_SCROLLBAR_NEVER, JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
-        hs.setBorder(new TitledBorder("Historial de operaciones relacionadas"));
+        hs.setBorder(new TitledBorder("Operación relacionada"));
         hs.setPreferredSize(new Dimension(100, 88));
         JPanel top = panel(new BorderLayout(0, 6));
         top.add(operationBanner, BorderLayout.NORTH);
@@ -190,9 +283,6 @@ public final class MainFrame extends JFrame {
         vertical.setResizeWeight(.68);
         vertical.setDividerLocation(520);
         root.add(vertical);
-        status.setForeground(TEXT);
-        status.setBorder(new EmptyBorder(5, 8, 5, 8));
-        root.add(status, BorderLayout.SOUTH);
         return root;
     }
 
@@ -210,16 +300,13 @@ public final class MainFrame extends JFrame {
             a.select(0, 0);
         }));
         p.add(tools, BorderLayout.NORTH);
-        for (JTextArea a : List.of(evH, mark1Log, evV, evBH, evBV)) {
+        for (JTextArea a : List.of(evH, mark1Log, evV)) {
             a.setEditable(false);
             a.setFont(new Font(Font.MONOSPACED, 0, 12));
         }
         evTabs.addTab("Channel", new JScrollPane(evH));
         evTabs.addTab("Mark1", new JScrollPane(mark1Log));
         evTabs.addTab("Issuer", new JScrollPane(evV));
-        JSplitPane both = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, new JScrollPane(evBH), new JScrollPane(evBV));
-        both.setResizeWeight(.5);
-        evTabs.addTab("Ambos", both);
         p.add(evTabs);
         return p;
     }
@@ -432,6 +519,9 @@ public final class MainFrame extends JFrame {
                                 cellHasFocus
                         );
 
+                label.setForeground(TEXT);
+                label.setBackground(isSelected ? SELECT_TURQ : Color.WHITE);
+                label.setOpaque(true);
 
                 if (operation == null) {
                     return label;
@@ -550,7 +640,6 @@ public final class MainFrame extends JFrame {
         }
         cancelled.set(false);
         progress.setIndeterminate(true);
-        status.setText("Procesando archivos locales...");
         worker = new Worker();
         worker.execute();
     }
@@ -568,19 +657,17 @@ public final class MainFrame extends JFrame {
         protected void done() {
             progress.setIndeterminate(false);
             if (cancelled.get() || isCancelled()) {
-                status.setText("Procesamiento cancelado. No se cargaron datos parciales.");
                 return;
             }
             try {
                 data = get();
                 candidatesM.clear();
+                updateCandidatesBackground();
                 missingWarning.setText("");
                 missingWarning.setVisible(false);
-                status.setText(data.summary());
                 JOptionPane.showMessageDialog(MainFrame.this, data.summary(), "Procesamiento finalizado", JOptionPane.INFORMATION_MESSAGE);
             } catch (Exception e) {
                 Throwable c = e.getCause() == null ? e : e.getCause();
-                status.setText("Error: " + c.getMessage());
                 JOptionPane.showMessageDialog(MainFrame.this, c.toString(), "Error de procesamiento", JOptionPane.ERROR_MESSAGE);
             }
         }
@@ -589,6 +676,7 @@ public final class MainFrame extends JFrame {
     private void search() {
 
         candidatesM.clear();
+        updateCandidatesBackground();
         missingWarning.setText("");
         missingWarning.setVisible(false);
 
@@ -772,17 +860,23 @@ public final class MainFrame extends JFrame {
         }
 
 
-        if (missing.isEmpty()) {
-            status.setText("Búsqueda completada.");
-        } else {
+        if (!missing.isEmpty()) {
             missingWarning.setText(
                     "<html><b>⚠ DE11 no encontrados:</b><br>"
                             + String.join(", ", missing)
                             + "</html>"
             );
             missingWarning.setVisible(true);
-            status.setText("Búsqueda completada; algunos DE11 no se encontraron.");
         }
+        updateCandidatesBackground();
+    }
+
+    private void updateCandidatesBackground() {
+        Color background = candidatesM.isEmpty() ? EMPTY_BG : Color.WHITE;
+        candidatesPane.setBackground(background);
+        candidatesScroll.getViewport().setBackground(background);
+        candidates.setBackground(background);
+        candidatesPane.repaint();
     }
 
     private void addRelatedCandidates(
@@ -891,6 +985,7 @@ public final class MainFrame extends JFrame {
         for (AppOperation operation : selected) {
             candidatesM.removeElement(operation);
         }
+        updateCandidatesBackground();
         clear();
     }
 
@@ -1067,21 +1162,10 @@ public final class MainFrame extends JFrame {
          */
         try {
 
-            status.setText(
-                    "Generando PDF..."
-            );
-
-
             PdfReportExporter.exportComplete(
                     output,
                     operations,
                     data.relations()
-            );
-
-
-            status.setText(
-                    "PDF generado: "
-                            + output.getFileName()
             );
 
 
@@ -1095,12 +1179,6 @@ public final class MainFrame extends JFrame {
 
 
         } catch (Exception ex) {
-
-            status.setText(
-                    "Error generando PDF: "
-                            + ex.getMessage()
-            );
-
 
             JOptionPane.showMessageDialog(
                     this,
@@ -1215,8 +1293,6 @@ public final class MainFrame extends JFrame {
         );
         evH.setText(o.evidenceHpdh());
         evV.setText(o.evidenceIssuer());
-        evBH.setText(o.evidenceHpdh());
-        evBV.setText(o.evidenceIssuer());
         mark1Log.setText(o.evidenceMark1());
         inspector.setText("DE11: " + o.de11() + "\nCorrelationId: " + o.correlationId() + "\nRRN: " + nv(o.rrn()) + "\nTerminal: " + nv(o.terminal()) + "\n\nDiagnóstico:\n" + String.join("\n", o.diagnostics()));
         history.revalidate();
@@ -1374,7 +1450,6 @@ public final class MainFrame extends JFrame {
          * MENSAJE NO ENCONTRADO
          */
         if (m == null) {
-
             JLabel label = new JLabel(
                     title.startsWith("Response")
                             ? "Respuesta no encontrada en los datos cargados"
@@ -1382,13 +1457,9 @@ public final class MainFrame extends JFrame {
                     SwingConstants.CENTER
             );
 
-            label.setForeground(
-                    new Color(
-                            160,
-                            70,
-                            40
-                    )
-            );
+            label.setForeground(TEXT);
+            label.setBackground(EMPTY_BG);
+            label.setOpaque(true);
 
             box.add(
                     label,
@@ -1425,6 +1496,14 @@ public final class MainFrame extends JFrame {
 
             tree.setRootVisible(true);
             tree.setShowsRootHandles(true);
+            if (tree.getCellRenderer() instanceof DefaultTreeCellRenderer renderer) {
+                renderer.setBackgroundSelectionColor(SELECT_TURQ);
+                renderer.setTextSelectionColor(TEXT);
+                renderer.setTextNonSelectionColor(TEXT);
+                renderer.setLeafIcon(new PaletteTreeIcon(PaletteTreeIcon.Type.FIELD));
+                renderer.setOpenIcon(new PaletteTreeIcon(PaletteTreeIcon.Type.OPEN_FOLDER));
+                renderer.setClosedIcon(new PaletteTreeIcon(PaletteTreeIcon.Type.CLOSED_FOLDER));
+            }
 
             /*
              * ABRIR TODO AUTOMÁTICAMENTE.
@@ -1601,6 +1680,75 @@ public final class MainFrame extends JFrame {
         }
     }
 
+    private static final class PaletteTreeIcon implements Icon {
+        private enum Type {
+            FIELD,
+            OPEN_FOLDER,
+            CLOSED_FOLDER
+        }
+
+        private final Type type;
+
+        private PaletteTreeIcon(Type type) {
+            this.type = type;
+        }
+
+        @Override
+        public int getIconWidth() {
+            return 16;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return 16;
+        }
+
+        @Override
+        public void paintIcon(Component component, Graphics graphics, int x, int y) {
+            Graphics2D g = (Graphics2D) graphics.create();
+            g.translate(x, y);
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setStroke(new BasicStroke(1.2f));
+            g.setColor(ICON_FILL);
+
+            if (type == Type.FIELD) {
+                g.fillRect(3, 1, 9, 13);
+                g.setColor(ICON_TURQ);
+                g.drawRect(3, 1, 9, 13);
+                g.drawLine(9, 1, 12, 4);
+                g.drawLine(9, 1, 9, 4);
+                g.drawLine(9, 4, 12, 4);
+            } else {
+                g.fillRoundRect(1, 4, 14, 10, 2, 2);
+                g.setColor(ICON_TURQ);
+                g.drawRoundRect(1, 4, 14, 10, 2, 2);
+                g.drawLine(2, 4, 2, 2);
+                g.drawLine(2, 2, 7, 2);
+                g.drawLine(7, 2, 9, 4);
+                if (type == Type.OPEN_FOLDER) {
+                    g.drawLine(1, 7, 15, 7);
+                }
+            }
+            g.dispose();
+        }
+    }
+
+    private static final class TurquoiseTabbedPaneUI extends BasicTabbedPaneUI {
+        @Override
+        protected void paintContentBorderTopEdge(
+                Graphics graphics,
+                int tabPlacement,
+                int selectedIndex,
+                int x,
+                int y,
+                int width,
+                int height
+        ) {
+            graphics.setColor(TURQ);
+            graphics.drawLine(x, y, x + width - 1, y);
+        }
+    }
+
     private DefaultMutableTreeNode node(FieldNode n) {
         var x = new DefaultMutableTreeNode(n);
         for (var c : n.children()) x.add(node(c));
@@ -1611,7 +1759,6 @@ public final class MainFrame extends JFrame {
         return switch (evTabs.getSelectedIndex()) {
             case 1 -> mark1Log;
             case 2 -> evV;
-            case 3 -> evBH;
             default -> evH;
         };
     }
@@ -1633,7 +1780,7 @@ public final class MainFrame extends JFrame {
         response.removeAll();
         mark1Log.setText("");
         seqM.clear();
-        for (JTextArea a : List.of(evH, evV, evBH, evBV)) a.setText("");
+        for (JTextArea a : List.of(evH, evV)) a.setText("");
         inspector.setText("");
         operationBanner.setText("Selecciona un caso");
         history.revalidate();
@@ -1642,6 +1789,7 @@ public final class MainFrame extends JFrame {
         request.repaint();
         response.revalidate();
         response.repaint();
+        updateCandidatesBackground();
     }
 
     private static String nv(String s) {
