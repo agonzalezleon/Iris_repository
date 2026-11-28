@@ -41,6 +41,15 @@ public final class RealProcessor {
  private final MastercardDecoder md =
          new MastercardDecoder();
 
+ private static RealDataset cancelledDataset() {
+  return new RealDataset(
+          List.of(),
+          Map.of(),
+          List.of(),
+          "Cancelado"
+  );
+ }
+
  public RealDataset process(
          Path hpdh,
          List<Path> issuers,
@@ -105,6 +114,10 @@ public final class RealProcessor {
    }
   }
 
+  if (cancel.get()) {
+   return cancelledDataset();
+  }
+
 
   /*
    * =====================================================
@@ -124,6 +137,10 @@ public final class RealProcessor {
                           cancel
                   );
 
+  if (cancel.get()) {
+   return cancelledDataset();
+  }
+
   Map<String, MessageExtraction> mmap =
 
           mastercard == null
@@ -134,22 +151,9 @@ public final class RealProcessor {
                           cancel
                   );
 
-  /*
-   * =====================================================
-   * CANCELACIÓN
-   * =====================================================
-   */
-
   if (cancel.get()) {
-
-   return new RealDataset(
-           List.of(),
-           Map.of(),
-           List.of(),
-           "Cancelado"
-   );
+   return cancelledDataset();
   }
-
 
   /*
    * =====================================================
@@ -230,12 +234,7 @@ public final class RealProcessor {
 
    if (cancel.get()) {
 
-    return new RealDataset(
-            List.of(),
-            Map.of(),
-            List.of(),
-            "Cancelado"
-    );
+    return cancelledDataset();
    }
 
 

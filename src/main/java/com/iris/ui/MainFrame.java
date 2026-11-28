@@ -16,22 +16,26 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.prefs.Preferences;
 import com.iris.export.PdfReportExporter;
 
 public final class MainFrame extends JFrame {
     private static final Color TURQ = new Color(22, 184, 177), ICON_TURQ = new Color(22, 184, 177), TREE_LINE = new Color(145, 205, 201), ICON_FILL = new Color(190, 231, 228), SELECT_TURQ = new Color(105, 208, 203), PALE_TURQ = new Color(215, 229, 227), HEADER_BG = new Color(239, 247, 246), HEADER_GREEN = new Color(47, 59, 74), HEADER_LINE = new Color(255, 196, 0), WARNING = new Color(255, 196, 0), EMPTY_BG = new Color(238, 238, 238), SUCCESS = new Color(64, 125, 105), BG = Color.WHITE, TEXT = Color.BLACK, BORDER = new Color(215, 225, 224);
+    private static final Preferences FILE_CHOOSER_PREFERENCES = Preferences.userNodeForPackage(MainFrame.class);
 
     static {
         applyPaletteDefaults();
     }
 
-    private Path hpdhFile, mark1File, lastDirectory;
+    private Path hpdhFile, mark1File;
+    private Path channelDirectory = rememberedDirectory("channelDirectory");
+    private Path lastDirectory = channelDirectory;
     private List<Path> issuerFiles = new ArrayList<>();
     private Worker worker;
     private RealDataset data = new RealDataset(List.of(), Map.of(), List.of(), "Sin datos procesados");
     private final AtomicBoolean cancelled = new AtomicBoolean();
     private final JLabel channelState = new JLabel("Canal: Sin archivo"), issuerState = new JLabel("Emisor: Sin archivo"), mark1State = new JLabel("Mark1: Sin archivo"), operationBanner = new JLabel("Selecciona un caso");
-    private final JProgressBar progress = new JProgressBar();
+    private final ProcessingIndicator processingIndicator = new ProcessingIndicator();
     private final JTextArea search = new JTextArea(4, 10), inspector = new JTextArea(), mark1Log = new JTextArea(), evH = new JTextArea(), evV = new JTextArea();
     private final JTextField evidenceSearch = new JTextField(20);
     private final DefaultListModel<AppOperation> candidatesM = new DefaultListModel<>();
@@ -108,25 +112,27 @@ public final class MainFrame extends JFrame {
         JPanel a = new JPanel(new GridBagLayout());
         a.setOpaque(false);
         GridBagConstraints g = new GridBagConstraints();
-        g.insets = new Insets(2, 4, 2, 4);
+        g.insets = new Insets(2, 2, 2, 2);
         g.gridy = 0;
         g.gridx = 0;
-        a.add(button("Archivo Channel", e -> choose(true)), g);
+        JButton channelButton = button("Archivo Channel", e -> choose(true));
+        a.add(channelButton, g);
         g.gridx = 1;
-        a.add(button("Archivo Issuer", e -> choose(false)), g);
+        JButton issuerButton = button("Archivo Issuer", e -> choose(false));
+        a.add(issuerButton, g);
         g.gridx = 2;
-        a.add(button("Archivo Mark1", e -> chooseMark1()), g);
+        JButton mark1Button = button("Archivo Mark1", e -> chooseMark1());
+        a.add(mark1Button, g);
         g.gridx = 3;
         a.add(primaryButton("Procesar", e -> process()), g);
         g.gridx = 4;
-        progress.setPreferredSize(new Dimension(60, 18));
-        a.add(progress, g);
+        a.add(processingIndicator, g);
         g.gridx = 5;
         a.add(button("Cancelar", e -> cancel()), g);
         g.gridx = 6;
         a.add(
                 button(
-                        "PDF detallado",
+                        "Exportar PDF",
                         e -> exportPdf()
                 ),
                 g
@@ -137,6 +143,12 @@ public final class MainFrame extends JFrame {
         channelState.setForeground(Color.WHITE);
         issuerState.setForeground(Color.WHITE);
         mark1State.setForeground(Color.WHITE);
+        channelState.setPreferredSize(new Dimension(channelButton.getPreferredSize().width, channelState.getPreferredSize().height));
+        issuerState.setPreferredSize(new Dimension(issuerButton.getPreferredSize().width, issuerState.getPreferredSize().height));
+        mark1State.setPreferredSize(new Dimension(mark1Button.getPreferredSize().width, mark1State.getPreferredSize().height));
+        channelState.setHorizontalAlignment(SwingConstants.CENTER);
+        issuerState.setHorizontalAlignment(SwingConstants.CENTER);
+        mark1State.setHorizontalAlignment(SwingConstants.CENTER);
         a.add(channelState, g);
         g.gridx = 1;
         a.add(issuerState, g);
@@ -198,6 +210,96 @@ public final class MainFrame extends JFrame {
             g.drawRoundRect(0, 0, width - 1, height - 1, 8, 8);
             g.dispose();
             super.paintComponent(graphics);
+        }
+    }
+
+    private static final class ProcessingIndicator extends JComponent {
+        private enum State {
+            IDLE,
+            RUNNING,
+            SUCCESS,
+            CANCELLING
+        }
+
+        private State state = State.IDLE;
+        private int angle;
+        private final javax.swing.Timer timer = new javax.swing.Timer(70, event -> {
+            angle = (angle + 24) % 360;
+            repaint();
+        });
+        private final javax.swing.Timer successTimer = new javax.swing.Timer(1400, event -> reset());
+
+        private ProcessingIndicator() {
+            setPreferredSize(new Dimension(24, 24));
+            setMinimumSize(getPreferredSize());
+            setOpaque(false);
+            setToolTipText(null);
+        }
+
+        private void startProcessing() {
+            successTimer.stop();
+            state = State.RUNNING;
+            angle = 0;
+            setToolTipText("Procesando");
+            timer.start();
+            repaint();
+        }
+
+        private void showSuccess() {
+            timer.stop();
+            state = State.SUCCESS;
+            setToolTipText("Procesamiento completado");
+            successTimer.setRepeats(false);
+            successTimer.start();
+            repaint();
+        }
+
+        private void showCancelling() {
+            successTimer.stop();
+            timer.stop();
+            state = State.CANCELLING;
+            setToolTipText("Cancelando");
+            repaint();
+        }
+
+        private void reset() {
+            timer.stop();
+            successTimer.stop();
+            state = State.IDLE;
+            setToolTipText(null);
+            repaint();
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            super.paintComponent(graphics);
+            if (state == State.IDLE) {
+                return;
+            }
+
+            Graphics2D g = (Graphics2D) graphics.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            int diameter = Math.min(getWidth(), getHeight()) - 6;
+            int x = (getWidth() - diameter) / 2;
+            int y = (getHeight() - diameter) / 2;
+            g.setStroke(new BasicStroke(2.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+
+            if (state == State.RUNNING) {
+                g.setColor(new Color(255, 255, 255, 100));
+                g.drawOval(x, y, diameter, diameter);
+                g.setColor(TURQ);
+                g.drawArc(x, y, diameter, diameter, angle, 250);
+            } else if (state == State.SUCCESS) {
+                g.setColor(TURQ);
+                g.drawOval(x, y, diameter, diameter);
+                g.drawLine(x + 4, y + diameter / 2, x + diameter / 2 - 1, y + diameter - 5);
+                g.drawLine(x + diameter / 2 - 1, y + diameter - 5, x + diameter - 4, y + 4);
+            } else {
+                g.setColor(WARNING);
+                g.drawLine(x + 5, y + 5, x + diameter - 5, y + diameter - 5);
+                g.drawLine(x + diameter - 5, y + 5, x + 5, y + diameter - 5);
+            }
+            g.dispose();
         }
     }
 
@@ -319,10 +421,7 @@ public final class MainFrame extends JFrame {
 
     private void choose(boolean hpdh) {
 
-        JFileChooser fc =
-                lastDirectory == null
-                        ? new JFileChooser()
-                        : new JFileChooser(lastDirectory.toFile());
+        JFileChooser fc = chooserAt(hpdh ? channelDirectory : lastDirectory);
 
         fc.setDialogTitle(
                 hpdh
@@ -369,18 +468,12 @@ public final class MainFrame extends JFrame {
             hpdhFile =
                     selected;
 
+            channelDirectory = selected.getParent();
+            rememberDirectory("channelDirectory", channelDirectory);
             lastDirectory =
-                    selected.getParent();
+                    channelDirectory;
 
-            channelState.setText(
-                    shortName(selected)
-            );
-
-            channelState.setToolTipText(
-                    selected
-                            .toAbsolutePath()
-                            .toString()
-            );
+            setFileState(channelState, shortName(selected), selected.toAbsolutePath().toString());
 
             return;
         }
@@ -397,42 +490,27 @@ public final class MainFrame extends JFrame {
                     selected
             );
 
-            lastDirectory =
-                    selected.getParent();
+        }
+
+        if (!issuerFiles.isEmpty()) {
+            lastDirectory = issuerFiles.get(0).getParent();
         }
 
         // Mostramos cuántos archivos de Issuers quedaron cargados.
         if (issuerFiles.isEmpty()) {
 
-            issuerState.setText(
-                    "Ningún archivo"
-            );
-
-            issuerState.setToolTipText(
-                    null
-            );
+            setFileState(issuerState, "Ningún archivo", null);
 
         } else if (issuerFiles.size() == 1) {
 
             Path selected =
                     issuerFiles.get(0);
 
-            issuerState.setText(
-                    shortName(selected)
-            );
-
-            issuerState.setToolTipText(
-                    selected
-                            .toAbsolutePath()
-                            .toString()
-            );
+            setFileState(issuerState, shortName(selected), selected.toAbsolutePath().toString());
 
         } else {
 
-            issuerState.setText(
-                    issuerFiles.size()
-                            + " archivos Issuers"
-            );
+            String summary = issuerFiles.size() + " archivos Issuers";
 
             StringBuilder tooltip =
                     new StringBuilder();
@@ -451,17 +529,12 @@ public final class MainFrame extends JFrame {
                 );
             }
 
-            issuerState.setToolTipText(
-                    tooltip.toString()
-            );
+            setFileState(issuerState, summary, tooltip.toString());
         }
     }
 
     private void chooseMark1() {
-        JFileChooser fc =
-                lastDirectory == null
-                        ? new JFileChooser()
-                        : new JFileChooser(lastDirectory.toFile());
+        JFileChooser fc = chooserAt(lastDirectory);
 
         fc.setDialogTitle("Seleccionar archivo Mark1");
         fc.setFileSelectionMode(JFileChooser.FILES_ONLY);
@@ -485,8 +558,48 @@ public final class MainFrame extends JFrame {
 
         mark1File = fc.getSelectedFile().toPath();
         lastDirectory = mark1File.getParent();
-        mark1State.setText(shortName(mark1File));
-        mark1State.setToolTipText(mark1File.toAbsolutePath().toString());
+        setFileState(mark1State, shortName(mark1File), mark1File.toAbsolutePath().toString());
+    }
+
+    private void setFileState(JLabel label, String text, String tooltip) {
+        int maxWidth = label.getPreferredSize().width - label.getInsets().left - label.getInsets().right;
+        FontMetrics metrics = label.getFontMetrics(label.getFont());
+        String visibleText = text;
+        if (metrics.stringWidth(visibleText) > maxWidth) {
+            String ellipsis = "...";
+            int end = visibleText.length();
+            while (end > 0 && metrics.stringWidth(visibleText.substring(0, end) + ellipsis) > maxWidth) {
+                end--;
+            }
+            visibleText = end == 0 ? ellipsis : visibleText.substring(0, end) + ellipsis;
+        }
+        label.setText(visibleText);
+        label.setToolTipText(tooltip);
+    }
+
+    private JFileChooser chooserAt(Path preferredDirectory) {
+        Path directory = preferredDirectory;
+        if (directory == null || !Files.isDirectory(directory)) {
+            directory = lastDirectory;
+        }
+        return directory == null || !Files.isDirectory(directory)
+                ? new JFileChooser()
+                : new JFileChooser(directory.toFile());
+    }
+
+    private static Path rememberedDirectory(String key) {
+        String path = FILE_CHOOSER_PREFERENCES.get(key, null);
+        if (path == null || path.isBlank()) {
+            return null;
+        }
+        Path directory = Path.of(path);
+        return Files.isDirectory(directory) ? directory : null;
+    }
+
+    private static void rememberDirectory(String key, Path directory) {
+        if (directory != null && Files.isDirectory(directory)) {
+            FILE_CHOOSER_PREFERENCES.put(key, directory.toString());
+        }
     }
 
     private String shortName(Path p) {
@@ -631,6 +744,9 @@ public final class MainFrame extends JFrame {
     }
 
     private void process() {
+        if (worker != null && !worker.isDone()) {
+            return;
+        }
         if (hpdhFile == null && issuerFiles.isEmpty()) {
             JOptionPane.showMessageDialog(
                     this,
@@ -639,14 +755,17 @@ public final class MainFrame extends JFrame {
             return;
         }
         cancelled.set(false);
-        progress.setIndeterminate(true);
+        processingIndicator.startProcessing();
         worker = new Worker();
         worker.execute();
     }
 
     private void cancel() {
+        if (worker == null || worker.isDone()) {
+            return;
+        }
         cancelled.set(true);
-        if (worker != null) worker.cancel(true);
+        processingIndicator.showCancelling();
     }
 
     private final class Worker extends SwingWorker<RealDataset, Void> {
@@ -655,18 +774,20 @@ public final class MainFrame extends JFrame {
         }
 
         protected void done() {
-            progress.setIndeterminate(false);
             if (cancelled.get() || isCancelled()) {
+                processingIndicator.reset();
                 return;
             }
             try {
                 data = get();
+                processingIndicator.showSuccess();
                 candidatesM.clear();
                 updateCandidatesBackground();
                 missingWarning.setText("");
                 missingWarning.setVisible(false);
                 JOptionPane.showMessageDialog(MainFrame.this, data.summary(), "Procesamiento finalizado", JOptionPane.INFORMATION_MESSAGE);
             } catch (Exception e) {
+                processingIndicator.reset();
                 Throwable c = e.getCause() == null ? e : e.getCause();
                 JOptionPane.showMessageDialog(MainFrame.this, c.toString(), "Error de procesamiento", JOptionPane.ERROR_MESSAGE);
             }

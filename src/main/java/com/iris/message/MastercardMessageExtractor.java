@@ -84,7 +84,7 @@ public final class MastercardMessageExtractor {
     ) throws IOException {
 
         List<Line> lines =
-                read(file);
+                read(file, cancelled);
 
         Map<String, List<ExtractedMessage>> requests =
                 new LinkedHashMap<>();
@@ -597,7 +597,8 @@ public final class MastercardMessageExtractor {
     // Lee el log conservando línea y offsets,
     // igual que el flujo existente.
     private static List<Line> read(
-            Path path
+            Path path,
+            AtomicBoolean cancelled
     ) throws IOException {
 
         List<Line> result =
@@ -625,6 +626,10 @@ public final class MastercardMessageExtractor {
                     (text = reader.readLine())
                             != null
             ) {
+
+                if (cancelled.get()) {
+                    return List.of();
+                }
 
                 lineNumber++;
 

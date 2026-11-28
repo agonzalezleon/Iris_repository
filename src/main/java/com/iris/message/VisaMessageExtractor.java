@@ -157,7 +157,7 @@ public final class VisaMessageExtractor {
 
 
   List<Line> lines =
-          read(file);
+          read(file, cancelled);
 
 
   /*
@@ -1399,7 +1399,8 @@ public final class VisaMessageExtractor {
   */
 
  private static List<Line> read(
-         Path path
+         Path path,
+         AtomicBoolean cancelled
  ) throws IOException {
 
 
@@ -1434,6 +1435,9 @@ public final class VisaMessageExtractor {
                    != null
    ) {
 
+    if (cancelled.get()) {
+     return List.of();
+    }
 
     lineNumber++;
 
