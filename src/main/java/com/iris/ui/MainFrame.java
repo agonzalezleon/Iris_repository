@@ -99,12 +99,28 @@ public final class MainFrame extends JFrame {
         JPanel words = new JPanel();
         words.setOpaque(false);
         words.setLayout(new BoxLayout(words, BoxLayout.Y_AXIS));
-        JLabel title = new JLabel("Í R I S");
+        words.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JPanel titleRow = new JPanel();
+        titleRow.setOpaque(false);
+        titleRow.setLayout(new BoxLayout(titleRow, BoxLayout.X_AXIS));
+        titleRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel title = new JLabel("IRIS");
         title.setForeground(Color.WHITE);
         title.setFont(title.getFont().deriveFont(Font.BOLD, 24f));
+        ImageIcon logo = new ImageIcon(Objects.requireNonNull(
+                MainFrame.class.getResource("/com/iris/ui/credibanco-logo.png"),
+                "Credibanco logo resource not found"
+        ));
+        int logoHeight = 40;
+        int logoWidth = Math.round((float) logo.getIconWidth() * logoHeight / logo.getIconHeight());
+        JLabel logoLabel = new JLabel(new ImageIcon(
+                logo.getImage().getScaledInstance(logoWidth, logoHeight, Image.SCALE_SMOOTH)
+        ));
         JLabel sub = new JLabel("Transaction Message Analyzer");
         sub.setForeground(Color.WHITE);
-        words.add(title);
+        sub.setAlignmentX(Component.LEFT_ALIGNMENT);
+        titleRow.add(title);
+        words.add(titleRow);
         words.add(sub);
         brand.add(mark, BorderLayout.WEST);
         brand.add(words);
@@ -115,21 +131,26 @@ public final class MainFrame extends JFrame {
         g.insets = new Insets(2, 2, 2, 2);
         g.gridy = 0;
         g.gridx = 0;
+        g.gridheight = 2;
+        g.anchor = GridBagConstraints.CENTER;
+        a.add(logoLabel, g);
+        g.gridheight = 1;
+        g.gridx = 1;
         JButton channelButton = button("Archivo Channel", e -> choose(true));
         a.add(channelButton, g);
-        g.gridx = 1;
+        g.gridx = 2;
         JButton issuerButton = button("Archivo Issuer", e -> choose(false));
         a.add(issuerButton, g);
-        g.gridx = 2;
+        g.gridx = 3;
         JButton mark1Button = button("Archivo Mark1", e -> chooseMark1());
         a.add(mark1Button, g);
-        g.gridx = 3;
-        a.add(primaryButton("Procesar", e -> process()), g);
         g.gridx = 4;
-        a.add(processingIndicator, g);
+        a.add(primaryButton("Procesar", e -> process()), g);
         g.gridx = 5;
-        a.add(button("Cancelar", e -> cancel()), g);
+        a.add(processingIndicator, g);
         g.gridx = 6;
+        a.add(button("Cancelar", e -> cancel()), g);
+        g.gridx = 7;
         a.add(
                 button(
                         "Exportar PDF",
@@ -138,7 +159,7 @@ public final class MainFrame extends JFrame {
                 g
         );
         g.gridy = 1;
-        g.gridx = 0;
+        g.gridx = 1;
         g.gridwidth = 1;
         channelState.setForeground(Color.WHITE);
         issuerState.setForeground(Color.WHITE);
@@ -150,9 +171,9 @@ public final class MainFrame extends JFrame {
         issuerState.setHorizontalAlignment(SwingConstants.CENTER);
         mark1State.setHorizontalAlignment(SwingConstants.CENTER);
         a.add(channelState, g);
-        g.gridx = 1;
-        a.add(issuerState, g);
         g.gridx = 2;
+        a.add(issuerState, g);
+        g.gridx = 3;
         a.add(mark1State, g);
         p.add(a, BorderLayout.EAST);
         return p;
